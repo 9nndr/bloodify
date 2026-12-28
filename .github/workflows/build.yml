@@ -1,0 +1,92 @@
+name: Build Bloodify APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Write signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.BLOODIFY_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BLOODIFY_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          {
+            echo "BLOODIFY_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
+            echo "BLOODIFY_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "BLOODIFY_KEY_ALIAS=bloodify"
+            echo "BLOODIFY_KEY_PASSWORD=$KEYSTORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        run: |
+          set -o pipefail
+          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publish build log on failure
+        if: failure()
+        run: |
+          tail -n 800 "$RUNNER_TEMP/build.log" > ci-log.txt 2>/dev/null || true
+          git config user.name "Bloodify CI"
+          git config user.email "ci@users.noreply.github.com"
+          git add -f ci-log.txt
+          git commit -m "CI build log (failure)" || true
+          git push || true
+
+      - name: Collect APK
+        if: success()
+        id: apk
+        run: |
+          set -e
+          mkdir -p dist
+          APK=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -1)
+          cp "$APK" dist/Bloodify-1.0.0.apk
+          ls -l dist
+          echo "size=$(stat -c%s dist/Bloodify-1.0.0.apk)" >> "$GITHUB_OUTPUT"
+          echo "md5=$(md5sum dist/Bloodify-1.0.0.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bloodify-APK
+          path: dist/Bloodify-1.0.0.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          NOTES="Bloodify 1.0.0 (versionCode 1)
+
+          Signed release build.
+          APK size: ${{ steps.apk.outputs.size }} bytes
+          MD5: ${{ steps.apk.outputs.md5 }}"
+          gh release create v1.0.0 dist/Bloodify-1.0.0.apk --title "Bloodify 1.0.0" --notes "$NOTES" \
+            || gh release upload v1.0.0 dist/Bloodify-1.0.0.apk --clobber
