@@ -1,3 +1,14 @@
+# Bloodify for Android
+
+**التحميل:** [Bloodify-1.0.0.apk](https://github.com/9nndr/bloodify/releases/download/v1.0.0/Bloodify-1.0.0.apk) — نسخة release موقّعة، تُثبَّت فوق نفسها في التحديثات القادمة.
+
+- البناء والتوقيع يتمّان على GitHub Actions عبر `.github/workflows/build.yml`، ومفتاح التوقيع محفوظ في أسرار المستودع (Secrets) وليس في الملفات.
+- كل دفعة إلى `main` تبني نسخة جديدة وتنشرها في Releases.
+
+**ملاحظة مهمة:** الأغاني التجريبية المدمجة (DemoSeedLibrary) بلا ملفات صوت، فالمشغّل يعرض شريط تقدّم متحرك بدون صوت. الصوت الحقيقي يعمل مع ملفات الجهاز المحلية (MediaStore/SAF) ومع أي مسار `http` للمقطع. تسجيل Spotify يحتاج `SPOTIFY_CLIENT_ID` (من إعدادات التطبيق أو من أسرار البناء).
+
+---
+
 # Bloodify for Android (نسخة مبنية من الصفر)
 
 هذه نسخة **جديدة بالكامل من الصفر** للأندرويد بلغة **Kotlin + Jetpack Compose + Media3**، وليست Fork أو تعديلاً على كود Bloodify الأصلي للماك.
