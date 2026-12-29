@@ -62,6 +62,7 @@ import app.bloodify.android.feature.home.HomeScreen
 import app.bloodify.android.feature.library.LibraryScreen
 import app.bloodify.android.feature.palette.CommandPaletteOverlay
 import app.bloodify.android.feature.player.FloatingMiniPlayer
+import app.bloodify.android.feature.queue.QueueScreen
 import app.bloodify.android.feature.player.FullPlayerOverlay
 import app.bloodify.android.feature.playlist.PlaylistDetailScreen
 import app.bloodify.android.feature.search.SearchScreen
@@ -153,6 +154,7 @@ fun BloodifyRoot(controller: BloodifyController) {
                 AppRoute.LIBRARY -> LibraryScreen(controller, bottomPadding)
                 AppRoute.SETTINGS -> SettingsScreen(controller, bottomPadding)
                 AppRoute.PLAYLIST -> PlaylistDetailScreen(controller, bottomPadding)
+                AppRoute.QUEUE -> QueueScreen(controller, bottomPadding)
             }
         }
 

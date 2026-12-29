@@ -228,7 +228,7 @@ fun FullPlayerOverlay(controller: BloodifyController) {
                 Spacer(Modifier.width(8.dp))
                 FilterChipPill("Lyrics", tab == PlayerOverlayTab.LYRICS, { controller.setPlayerTab(PlayerOverlayTab.LYRICS) })
                 Spacer(Modifier.width(8.dp))
-                FilterChipPill("Queue (${queue.trackIds.size})", tab == PlayerOverlayTab.QUEUE, { controller.setPlayerTab(PlayerOverlayTab.QUEUE) })
+                FilterChipPill("Queue (${queue.trackIds.size})", false, { controller.openQueueScreen() })
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -312,48 +312,7 @@ fun FullPlayerOverlay(controller: BloodifyController) {
                         }
                     }
 
-                    PlayerOverlayTab.QUEUE -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            itemsIndexed(queue.trackIds) { idx, tid ->
-                                val t = snapshot.tracks[tid] ?: return@itemsIndexed
-                                val isCurrent = idx == queue.currentIndex
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isCurrent) BloodifyTokens.CrimsonWash else BloodifyTokens.Surface1)
-                                        .padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    ArtworkTile(t.coverUri, t.title, modifier = Modifier.size(42.dp))
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            t.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = if (isCurrent) BloodifyTokens.CrimsonSoft else BloodifyTokens.InkPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(t.artist, style = MaterialTheme.typography.bodySmall, color = BloodifyTokens.InkSecondary, maxLines = 1)
-                                    }
-                                    IconButton(onClick = { controller.moveQueueItem(idx, idx - 1) }, enabled = idx > 0) {
-                                        Icon(Icons.Rounded.ArrowUpward, "Up", tint = BloodifyTokens.InkSecondary, modifier = Modifier.size(18.dp))
-                                    }
-                                    IconButton(onClick = { controller.moveQueueItem(idx, idx + 1) }, enabled = idx < queue.trackIds.lastIndex) {
-                                        Icon(Icons.Rounded.ArrowDownward, "Down", tint = BloodifyTokens.InkSecondary, modifier = Modifier.size(18.dp))
-                                    }
-                                    IconButton(onClick = { controller.removeFromQueue(idx) }) {
-                                        Icon(Icons.Rounded.Close, "Remove", tint = BloodifyTokens.InkMuted, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    PlayerOverlayTab.QUEUE -> Unit
                 }
             }
 

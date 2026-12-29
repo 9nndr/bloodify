@@ -35,7 +35,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AppRoute { HOME, SEARCH, LIBRARY, SETTINGS, PLAYLIST }
+enum class AppRoute { HOME, SEARCH, LIBRARY, SETTINGS, PLAYLIST, QUEUE }
 
 enum class PlayerOverlayTab { ART, LYRICS, QUEUE }
 
@@ -387,6 +387,12 @@ class BloodifyController(
                 delay(250)
             }
         }
+    }
+
+    /** The queue lives on its own screen, never inside the player. */
+    fun openQueueScreen() {
+        _showPlayerSheet.value = false
+        _route.value = AppRoute.QUEUE
     }
 
     fun openPlayer(tab: PlayerOverlayTab = PlayerOverlayTab.ART) {
