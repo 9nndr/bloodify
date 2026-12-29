@@ -58,6 +58,7 @@ fun SettingsScreen(
     val displayName by controller.spotifyUser.collectAsState()
     val statusMsg by controller.spotifyStatus.collectAsState()
     val storedClientId by controller.spotifyClientId.collectAsState()
+    val lastAuthUrl by controller.spotifyLastAuthUrl.collectAsState()
     val cacheLabel by controller.cacheUsageLabel.collectAsState()
     val scanning by controller.isScanningLocal.collectAsState()
 
@@ -142,6 +143,24 @@ fun SettingsScreen(
                         )
                         if (statusMsg.isNotBlank()) {
                             Text(statusMsg, style = MaterialTheme.typography.labelSmall, color = BloodifyTokens.Warning)
+                        }
+                        if (statusMsg.isNotBlank() && lastAuthUrl.isNotBlank() && !connected) {
+                            Text(
+                                text = lastAuthUrl,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BloodifyTokens.InkMuted,
+                                maxLines = 4,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            OutlinedButton(onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as? android.content.ClipboardManager
+                                clipboard?.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("Spotify sign-in", lastAuthUrl)
+                                )
+                            }) {
+                                Text("نسخ رابط الدخول", color = BloodifyTokens.InkPrimary)
+                            }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (!connected) {

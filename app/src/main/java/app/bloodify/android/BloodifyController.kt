@@ -59,6 +59,7 @@ class BloodifyController(
     val spotifyUser = spotify.displayName
     val spotifyStatus = spotify.statusMessage
     val spotifyClientId = spotify.clientId
+    val spotifyLastAuthUrl = spotify.lastAuthUrl
 
     private val _queue = MutableStateFlow(QueueState())
     val queue: StateFlow<QueueState> = _queue.asStateFlow()

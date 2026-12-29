@@ -1,8 +1,10 @@
 package app.bloodify.android.core.data
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import app.bloodify.android.BuildConfig
 import app.bloodify.android.core.model.EntryKind
@@ -48,6 +50,10 @@ class SpotifyAuthManager(private val context: Context) {
     private val _statusMessage = MutableStateFlow("")
     val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
 
+    /** The authorize URL of the last sign-in attempt, so it can be shown/copied when no browser opens. */
+    private val _lastAuthUrl = MutableStateFlow("")
+    val lastAuthUrl: StateFlow<String> = _lastAuthUrl.asStateFlow()
+
     fun setClientId(id: String) {
         val clean = id.trim()
         prefs.edit().putString("client_id", clean).apply()
@@ -57,7 +63,7 @@ class SpotifyAuthManager(private val context: Context) {
     fun startSignIn(): Boolean {
         val cid = _clientId.value
         if (cid.isBlank()) {
-            _statusMessage.value = "Enter your Spotify Developer Client ID first."
+            _statusMessage.value = "اكتب Spotify Client ID الأول (من developer.spotify.com/dashboard)."
             return false
         }
         val verifier = generateCodeVerifier()
@@ -76,14 +82,48 @@ class SpotifyAuthManager(private val context: Context) {
             )
             .build()
 
-        runCatching {
-            CustomTabsIntent.Builder().build().launchUrl(context, authUri)
-        }.onFailure {
-            _statusMessage.value = "Could not open browser for Spotify sign-in."
+        val url = authUri.toString()
+        _lastAuthUrl.value = url
+        val failure = openInBrowser(url)
+        if (failure != null) {
+            _statusMessage.value = failure
             return false
         }
-        _statusMessage.value = "Waiting for Spotify authorization..."
+        _statusMessage.value = "المتصفح اتفتح — كمّل الدخول في Spotify وارجع للتطبيق."
         return true
+    }
+
+    /**
+     * Opens the authorize URL: Custom Tab first, then any browser, then the system chooser.
+     *
+     * Every path carries FLAG_ACTIVITY_NEW_TASK on purpose: this manager is built with the
+     * Application context (BloodifyApp), and a plain startActivity() from a non-Activity context
+     * throws AndroidRuntimeException when targetSdk >= 28 — which is exactly what surfaced as
+     * "Could not open browser for Spotify sign-in" on the device.
+     *
+     * Returns null when something was launched, or a specific reason when nothing could be.
+     */
+    private fun openInBrowser(url: String): String? {
+        val uri = Uri.parse(url)
+
+        val customTabsProvider = runCatching { CustomTabsClient.getPackageName(context, emptyList<String>()) }.getOrNull()
+        if (customTabsProvider != null) {
+            val opened = runCatching {
+                val customTab = CustomTabsIntent.Builder().build()
+                customTab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                customTab.launchUrl(context, uri)
+            }.isSuccess
+            if (opened) return null
+        }
+
+        val browserIntent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(browserIntent) }.isSuccess) return null
+
+        val chooser = Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "افتح صفحة تسجيل الدخول")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(chooser) }.isSuccess) return null
+
+        return "مفيش متصفح على الجهاز فتح صفحة Spotify. انسخ رابط الدخول اللي تحت وافتحه في أي متصفح، وبعد الموافقة ارجع للتطبيق."
     }
 
     suspend fun handleRedirect(uri: Uri): Boolean = withContext(Dispatchers.IO) {
