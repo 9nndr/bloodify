@@ -17,6 +17,9 @@ object DemoSeedLibrary {
     /** URIs of the built-in demo entries, so they can be told apart from anything the user creates. */
     fun seedEntryUris(): Set<String> = buildSnapshot().entries.map { it.uri }.toSet()
 
+    /** Track ids of the built-in demo library, so they can be purged from a saved library. */
+    fun seedTrackIds(): Set<String> = buildSnapshot().tracks.keys.toSet()
+
     fun buildSnapshot(): LibrarySnapshot {
         val now = System.currentTimeMillis()
         val tracks = listOf(

@@ -47,6 +47,7 @@ fun SearchScreen(
     val snapshot by controller.snapshot.collectAsState()
     val query by controller.searchQuery.collectAsState()
     val remoteResults by controller.remoteSearchResults.collectAsState()
+    val spotifyConnected by controller.spotifyConnected.collectAsState()
 
     val matchingTracks = remember(snapshot.tracks, query) {
         if (query.isBlank()) snapshot.tracks.values.take(6)
@@ -119,6 +120,19 @@ fun SearchScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (query.isBlank() && matchingTracks.isEmpty() && remoteResults.isEmpty()) {
+                item {
+                    Text(
+                        text = if (spotifyConnected)
+                            "مكتبتك لسه بتتحمّل من Spotify — استنى لحظة، أو اكتب اسم أغنية."
+                        else
+                            "اكتب اسم أغنية، أو سجّل الدخول بحسابك في Spotify من الإعدادات عشان مكتبتك تظهر هنا.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BloodifyTokens.InkSecondary
+                    )
+                }
+            }
+
             if (matchingEntries.isNotEmpty()) {
                 item {
                     Text("In your library", style = MaterialTheme.typography.titleSmall, color = BloodifyTokens.InkMuted)

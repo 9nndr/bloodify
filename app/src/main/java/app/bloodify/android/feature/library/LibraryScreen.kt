@@ -202,6 +202,16 @@ fun LibraryScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (visibleEntries.isEmpty()) {
+                item {
+                    Text(
+                        text = "مكتبتك فاضية. القوائم بتيجي من حسابك في Spotify، وملفاتك من الجهاز — ضيف حاجة وارجع هنا.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BloodifyTokens.InkSecondary
+                    )
+                }
+            }
+
             items(visibleEntries, key = { it.uri }) { entry ->
                 var menuOpen by remember { mutableStateOf(false) }
                 val iconKind = when (entry.kind) {

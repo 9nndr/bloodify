@@ -144,8 +144,7 @@ fun BloodifyRoot(controller: BloodifyController) {
             .navigationBarsPadding()
     ) {
         Scaffold(
-            containerColor = BloodifyTokens.Canvas,
-            snackbarHost = { SnackbarHost(snackbarHost) }
+            containerColor = BloodifyTokens.Canvas
         ) { _ ->
             val bottomPadding = PaddingValues(bottom = 148.dp)
             when (route) {
@@ -170,6 +169,30 @@ fun BloodifyRoot(controller: BloodifyController) {
                 current = route,
                 onSelect = { controller.navigate(it) }
             )
+        }
+
+        // Messages sit above the mini player and the bottom bar, so they are never hidden behind them.
+        SnackbarHost(
+            hostState = snackbarHost,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 158.dp)
+        ) { data ->
+            androidx.compose.material3.Surface(
+                color = BloodifyTokens.Surface3,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+            ) {
+                Text(
+                    text = data.visuals.message,
+                    color = BloodifyTokens.InkPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
         }
 
         // Animated Overlays

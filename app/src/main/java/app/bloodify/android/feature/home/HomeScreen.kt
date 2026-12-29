@@ -61,6 +61,7 @@ fun HomeScreen(
     val queue by controller.queue.collectAsState()
     val spotifyLoading by controller.spotifyLibraryLoading.collectAsState()
     val spotifyError by controller.spotifyLibraryError.collectAsState()
+    val spotifyConnected by controller.spotifyConnected.collectAsState()
 
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -197,6 +198,20 @@ fun HomeScreen(
                 }
             }
 
+            if (quickEntries.isEmpty() && !spotifyLoading && spotifyError.isBlank()) {
+                item {
+                    Text(
+                        text = if (spotifyConnected)
+                            "مكتبتك فاضية لسه — اعمل قائمة في Spotify أو ضيف ملفات من جهازك."
+                        else
+                            "مفيش حاجة هنا لسه. سجّل الدخول بحسابك في Spotify من الإعدادات، أو ضيف ملفات من جهازك.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BloodifyTokens.InkSecondary,
+                        modifier = Modifier.padding(horizontal = BloodifyTokens.Gutter)
+                    )
+                }
+            }
+
             // 2-column Bento quick-picks grid
             item {
                 Column(
@@ -249,7 +264,7 @@ fun HomeScreen(
             }
 
             // Jump back in (tracks)
-            item {
+            if (recentTracks.isNotEmpty()) item {
                 Column(
                     modifier = Modifier.padding(horizontal = BloodifyTokens.Gutter),
                     verticalArrangement = Arrangement.spacedBy(10.dp)

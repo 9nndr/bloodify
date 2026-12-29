@@ -263,7 +263,7 @@ class SpotifyAuthManager(private val context: Context) {
         var token = validAccessToken()
         if (token == null) {
             _isConnected.value = false
-            _lastError.value = "انتهت جلسة Spotify — سجّل الدخول تاني من الإعدادات."
+            _lastError.value = "جلسة Spotify انتهت. سجّل الدخول تاني من الإعدادات."
             return null
         }
         var attempt = 0
@@ -276,7 +276,7 @@ class SpotifyAuthManager(private val context: Context) {
                 }
             }.getOrNull()
             if (result == null) {
-                _lastError.value = "مشكلة شبكة أثناء الاتصال بـ Spotify."
+                _lastError.value = "مفيش اتصال بالإنترنت. اتأكد من الشبكة وجرّب تاني."
                 return null
             }
             val (ok, body, code) = result
@@ -288,16 +288,16 @@ class SpotifyAuthManager(private val context: Context) {
                 token = validAccessToken(forceRefresh = true)
                 if (token == null) {
                     _isConnected.value = false
-                    _lastError.value = "انتهت جلسة Spotify — سجّل الدخول تاني من الإعدادات."
+                    _lastError.value = "جلسة Spotify انتهت. سجّل الدخول تاني من الإعدادات."
                     return null
                 }
                 attempt++
                 continue
             }
             _lastError.value = when (code) {
-                403 -> "Spotify رفض الطلب (403) — اتأكد إن حسابك مضاف في User Management في لوحة المطوّر."
-                429 -> "Spotify محدّد عدد الطلبات دلوقتي — استنى دقيقة وجرب تاني."
-                else -> "Spotify رجّع خطأ ($code)."
+                401, 403 -> "حسابك في Spotify مش مسموح له يقرأ مكتبتك. افتح لوحة Spotify للمطوّرين، اختار تطبيقك، وبعدين User Management وضيف حسابك، وبعدها جرّب تاني."
+                429 -> "Spotify مستني شوية قبل ما يسمح بطلبات جديدة. استنى دقيقة وجرّب تاني."
+                else -> "Spotify مش راضي يرجّع البيانات دلوقتي. جرّب تاني بعد شوية."
             }
             return null
         }

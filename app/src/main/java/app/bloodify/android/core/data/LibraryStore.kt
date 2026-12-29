@@ -32,7 +32,7 @@ class LibraryStore(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
     private val snapshotFile = File(context.filesDir, "bloodify_library.json")
 
-    private val _snapshot = MutableStateFlow(DemoSeedLibrary.buildSnapshot())
+    private val _snapshot = MutableStateFlow(LibrarySnapshot())
     val snapshot: StateFlow<LibrarySnapshot> = _snapshot.asStateFlow()
 
     private val undoStack = ArrayDeque<Pair<String, LibrarySnapshot>>()
@@ -51,13 +51,25 @@ class LibraryStore(private val context: Context) {
         if (snapshotFile.exists()) {
             runCatching {
                 val parsed = json.decodeFromString<LibrarySnapshot>(snapshotFile.readText())
-                if (parsed.entries.isNotEmpty()) {
-                    _snapshot.value = parsed
-                }
+                // Older builds shipped a demo library; it must never come back.
+                _snapshot.value = stripDemoContent(parsed)
             }
-        } else {
-            persist()
         }
+        persist()
+    }
+
+    private fun stripDemoContent(snapshot: LibrarySnapshot): LibrarySnapshot {
+        val seedUris = DemoSeedLibrary.seedEntryUris()
+        val seedTracks = DemoSeedLibrary.seedTrackIds()
+        val tracks = snapshot.tracks.filterKeys { it !in seedTracks }
+        val entries = snapshot.entries
+            .filter { it.uri !in seedUris }
+            .map { entry -> entry.copy(rows = entry.rows.filter { row -> row.trackId in tracks }) }
+        return snapshot.copy(
+            entries = entries,
+            tracks = tracks,
+            likedTrackIds = snapshot.likedTrackIds.intersect(tracks.keys)
+        )
     }
 
     private suspend fun persist() = withContext(Dispatchers.IO) {
