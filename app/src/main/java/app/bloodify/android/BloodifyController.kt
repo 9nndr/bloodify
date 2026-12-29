@@ -61,6 +61,18 @@ class BloodifyController(
     val spotifyClientId = spotify.clientId
     val spotifyLastAuthUrl = spotify.lastAuthUrl
 
+    private val _spotifyLibraryLoading = MutableStateFlow(false)
+    val spotifyLibraryLoading: StateFlow<Boolean> = _spotifyLibraryLoading.asStateFlow()
+
+    private val _spotifyLibraryError = MutableStateFlow("")
+    val spotifyLibraryError: StateFlow<String> = _spotifyLibraryError.asStateFlow()
+
+    private val _entryLoadingUri = MutableStateFlow("")
+    val entryLoadingUri: StateFlow<String> = _entryLoadingUri.asStateFlow()
+
+    private val _entryError = MutableStateFlow("")
+    val entryError: StateFlow<String> = _entryError.asStateFlow()
+
     private val _queue = MutableStateFlow(QueueState())
     val queue: StateFlow<QueueState> = _queue.asStateFlow()
 
@@ -117,9 +129,10 @@ class BloodifyController(
         scope.launch {
             store.load()
             audio.applyEqualizer(snapshot.value.eqCurve)
+            if (spotify.isConnected.value) refreshSpotifyLibrary()
             // Pre-select first track in paused state so mini-player feels ready immediately
             val first = snapshot.value.tracks.values.firstOrNull()
-            if (first != null && _currentTrack.value == null) {
+            if (first != null && _currentTrack.value == null && !spotify.isConnected.value) {
                 _currentTrack.value = first
                 _queue.value = QueueState(
                     trackIds = snapshot.value.tracks.keys.toList(),
@@ -145,7 +158,54 @@ class BloodifyController(
     fun openEntry(uri: String) {
         _selectedEntryUri.value = uri
         _route.value = AppRoute.PLAYLIST
-        scope.launch { store.recordPlayed(uri) }
+        scope.launch {
+            store.recordPlayed(uri)
+            loadEntryTracksIfNeeded(uri)
+        }
+    }
+
+    /** Pulls a Spotify playlist's real tracks the first time it is opened (or after a failure). */
+    private suspend fun loadEntryTracksIfNeeded(uri: String) {
+        if (!uri.startsWith("spotify:playlist:")) return
+        val entry = snapshot.value.entries.firstOrNull { it.uri == uri } ?: return
+        if (entry.rows.isNotEmpty()) return
+        _entryLoadingUri.value = uri
+        _entryError.value = ""
+        val tracks = spotify.fetchPlaylistTracks(uri)
+        if (tracks.isEmpty()) {
+            _entryError.value = spotify.lastError.value.ifBlank {
+                "Spotify مرجّعش أغاني للقائمة دي — يمكن تكون فاضية أو الحساب مش مسموح له."
+            }
+        } else {
+            store.setEntryRows(uri, tracks)
+        }
+        _entryLoadingUri.value = ""
+    }
+
+    fun retrySelectedEntry() {
+        val uri = _selectedEntryUri.value ?: return
+        scope.launch { loadEntryTracksIfNeeded(uri) }
+    }
+
+    /** Reloads the connected account's playlists, liked songs and their real tracks. */
+    fun refreshSpotifyLibrary() {
+        if (!spotify.isConnected.value) return
+        scope.launch {
+            _spotifyLibraryLoading.value = true
+            _spotifyLibraryError.value = ""
+            val playlists = spotify.fetchUserPlaylists()
+            if (playlists.isEmpty()) {
+                _spotifyLibraryLoading.value = false
+                _spotifyLibraryError.value = spotify.lastError.value.ifBlank {
+                    "مش لاقي قوائم تشغيل في حساب Spotify ده."
+                }
+                return@launch
+            }
+            store.replaceWithSpotifyLibrary(playlists)
+            val liked = spotify.fetchLikedTracks()
+            if (liked.isNotEmpty()) store.setEntryRows(LIKED_URI, liked)
+            _spotifyLibraryLoading.value = false
+        }
     }
 
     fun openPlayer(tab: PlayerOverlayTab = PlayerOverlayTab.ART) {
@@ -173,7 +233,12 @@ class BloodifyController(
     fun playEntry(entry: LibraryEntry, startTrackId: String? = null, shuffle: Boolean = false) {
         val ids = entry.rows.map { it.trackId }.filter { snapshot.value.tracks.containsKey(it) }
         if (ids.isEmpty()) {
-            showToast("This list has no songs yet.")
+            if (entry.uri.startsWith("spotify:playlist:")) {
+                showToast("لسه بجيب أغاني القائمة من Spotify — افتح القائمة الأول.")
+                scope.launch { loadEntryTracksIfNeeded(entry.uri) }
+            } else {
+                showToast("This list has no songs yet.")
+            }
             return
         }
         val finalIds = if (shuffle) ids.shuffled() else ids
@@ -209,6 +274,10 @@ class BloodifyController(
     }
 
     private fun startTrack(track: Track) {
+        if (track.uri.startsWith("spotify:track:") && track.streamUrl.isBlank()) {
+            showToast("الأغنية دي من كتالوج Spotify — التطبيق بيجيب بياناتها وصورتها بس، ومفيش مصدر صوت ليها لسه.")
+            return
+        }
         _currentTrack.value = track
         audio.playTrack(track)
         scope.launch {
@@ -506,11 +575,10 @@ class BloodifyController(
         scope.launch {
             val ok = spotify.handleRedirect(uri)
             if (ok) {
-                val remotePlaylists = spotify.fetchUserPlaylists()
-                if (remotePlaylists.isNotEmpty()) {
-                    store.mergeRemoteTracksAndEntries(emptyList(), remotePlaylists)
-                }
+                refreshSpotifyLibrary()
                 showToast("Spotify connected")
+            } else if (spotify.lastError.value.isNotBlank()) {
+                _spotifyLibraryError.value = spotify.lastError.value
             }
         }
     }

@@ -3,6 +3,7 @@ package app.bloodify.android.core.data
 import android.content.Context
 import app.bloodify.android.core.model.CustomVisual
 import app.bloodify.android.core.model.EditCommand
+import app.bloodify.android.core.model.EntryKind
 import app.bloodify.android.core.model.EqCurve
 import app.bloodify.android.core.model.LIKED_URI
 import app.bloodify.android.core.model.LOCAL_URI
@@ -24,6 +25,9 @@ import java.io.File
  * Persistent library store with optimistic edits and full Undo/Redo history stack
  * matching Bloodify's `model/library.blood` behavior.
  */
+private fun LibraryEntry.isLocalEntry(): Boolean =
+    uri.startsWith("bloodify:local") || uri.startsWith("bloodify:liked")
+
 class LibraryStore(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
     private val snapshotFile = File(context.filesDir, "bloodify_library.json")
@@ -154,6 +158,43 @@ class LibraryStore(private val context: Context) {
         val existingUris = current.entries.map { it.uri }.toSet()
         val merged = current.entries + newEntries.filter { it.uri !in existingUris }
         _snapshot.value = current.copy(tracks = trackMap, entries = merged)
+        persist()
+    }
+
+    /**
+     * Replaces the whole library with the real Spotify catalogue (playlists), keeping the
+     * on-device entries and the tracks that were scanned from the phone.
+     */
+    suspend fun replaceWithSpotifyLibrary(entries: List<LibraryEntry>) {
+        val current = _snapshot.value
+        val keptEntries = current.entries.filter {
+            it.kind == EntryKind.LIKED || it.kind == EntryKind.LOCAL || it.isLocalEntry()
+        }
+        val keptTracks = current.tracks.filterValues { it.isLocal }
+        val mergedEntries = keptEntries.map { entry ->
+            if (entry.kind == EntryKind.LIKED) entry.copy(rows = emptyList()) else entry
+        } + entries
+        _snapshot.value = current.copy(
+            tracks = keptTracks,
+            entries = mergedEntries,
+            likedTrackIds = current.likedTrackIds.intersect(keptTracks.keys)
+        )
+        persist()
+    }
+
+    /** Stores a playlist's real tracks and links them as its rows. */
+    suspend fun setEntryRows(entryUri: String, tracks: List<Track>) {
+        val current = _snapshot.value
+        val trackMap = current.tracks.toMutableMap()
+        tracks.forEach { trackMap[it.id] = it }
+        val now = System.currentTimeMillis()
+        val rows = tracks.mapIndexed { index, track ->
+            PlaylistRow(mark = "sp_${track.id}_$index", trackId = track.id, addedMs = now - index)
+        }
+        val updated = current.entries.map { entry ->
+            if (entry.uri == entryUri) entry.copy(rows = rows) else entry
+        }
+        _snapshot.value = current.copy(tracks = trackMap, entries = updated)
         persist()
     }
 

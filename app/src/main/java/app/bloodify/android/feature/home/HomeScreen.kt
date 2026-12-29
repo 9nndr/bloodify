@@ -59,6 +59,8 @@ fun HomeScreen(
     val snapshot by controller.snapshot.collectAsState()
     val isPlaying by controller.isPlaying.collectAsState()
     val queue by controller.queue.collectAsState()
+    val spotifyLoading by controller.spotifyLibraryLoading.collectAsState()
+    val spotifyError by controller.spotifyLibraryError.collectAsState()
 
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -76,9 +78,9 @@ fun HomeScreen(
     }
 
     val madeForYou = remember(snapshot.entries) {
-        snapshot.entries.filter {
-            it.uri.contains("daily_mix") || it.uri.contains("discover") || it.kind == EntryKind.ALBUM
-        }
+        val playlists = snapshot.entries.filter { it.kind == EntryKind.PLAYLIST || it.kind == EntryKind.ALBUM }
+        val quickUris = playlists.take(8).map { it.uri }.toSet()
+        playlists.filter { it.uri !in quickUris }
     }
 
     val recentTracks = remember(snapshot.tracks) {
@@ -147,6 +149,17 @@ fun HomeScreen(
                 }
             }
 
+            if (spotifyLoading || spotifyError.isNotBlank()) {
+                item {
+                    Text(
+                        text = if (spotifyError.isNotBlank()) spotifyError else "بيتم تحميل مكتبة Spotify…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (spotifyError.isNotBlank()) BloodifyTokens.Warning else BloodifyTokens.InkSecondary,
+                        modifier = Modifier.padding(horizontal = BloodifyTokens.Gutter)
+                    )
+                }
+            }
+
             // Quick action pills
             item {
                 LazyRow(
@@ -212,7 +225,7 @@ fun HomeScreen(
             }
 
             // Made for you carousel
-            item {
+            if (madeForYou.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Made for you",

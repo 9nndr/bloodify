@@ -76,6 +76,9 @@ fun PlaylistDetailScreen(
     val selectedUri by controller.selectedEntryUri.collectAsState()
     val currentTrack by controller.currentTrack.collectAsState()
     val isPlaying by controller.isPlaying.collectAsState()
+    val entryLoadingUri by controller.entryLoadingUri.collectAsState()
+    val entryError by controller.entryError.collectAsState()
+    val entryLoading = entryLoadingUri == selectedUri
 
     val entry = snapshot.entries.firstOrNull { it.uri == selectedUri } ?: run {
         Column(
@@ -256,6 +259,29 @@ fun PlaylistDetailScreen(
                                 else { sortColumn = col; ascending = true }
                             }
                         )
+                    }
+                }
+            }
+
+            if (entry.rows.isEmpty() && entry.uri.startsWith("spotify:playlist:") &&
+                (entryLoading || entryError.isNotBlank())
+            ) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = BloodifyTokens.Gutter, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (entryError.isNotBlank()) entryError
+                            else "بيتم جلب أغاني القائمة من Spotify…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (entryError.isNotBlank()) BloodifyTokens.Warning else BloodifyTokens.InkSecondary
+                        )
+                        if (entryError.isNotBlank()) {
+                            TextButton(onClick = { controller.retrySelectedEntry() }) { Text("إعادة المحاولة") }
+                        }
                     }
                 }
             }
