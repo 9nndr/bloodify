@@ -93,7 +93,7 @@ class SpotifyAuthManager(private val context: Context) {
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter(
                 "scope",
-                "user-read-private user-library-read playlist-read-private playlist-read-collaborative user-read-recently-played"
+                "user-read-private user-library-read user-follow-read playlist-read-private playlist-read-collaborative user-read-recently-played"
             )
             .build()
 
@@ -386,6 +386,77 @@ class SpotifyAuthManager(private val context: Context) {
         items.mapNotNull { el -> mapTrack(el.jsonObject["track"]?.jsonObject) }
     }
 
+    suspend fun fetchSavedAlbums(): List<LibraryEntry> = withContext(Dispatchers.IO) {
+        val root = authorizedGet("https://api.spotify.com/v1/me/albums?limit=50")
+            ?: return@withContext emptyList()
+        val items = root["items"]?.jsonArray ?: return@withContext emptyList()
+        items.mapNotNull { el ->
+            val album = el.jsonObject["album"]?.jsonObject ?: return@mapNotNull null
+            val id = album["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val name = album["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val artist = album["artists"]?.jsonArray
+                ?.joinToString(", ") { it.jsonObject["name"]?.jsonPrimitive?.content.orEmpty() }
+                .orEmpty()
+            val cover = album["images"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("url")?.jsonPrimitive?.content.orEmpty()
+            val total = album["total_tracks"]?.jsonPrimitive?.longOrNull ?: 0L
+            LibraryEntry(
+                uri = "spotify:album:$id",
+                name = name,
+                subtitle = buildString {
+                    append(if (total > 0L) "$total song" + (if (total == 1L) "" else "s") else "Album")
+                    if (artist.isNotBlank()) append(" • ").append(artist)
+                },
+                kind = EntryKind.ALBUM,
+                coverUri = cover,
+                isMine = true,
+                owner = artist
+            )
+        }
+    }
+
+    suspend fun fetchAlbumTracks(entryUri: String): List<Track> = withContext(Dispatchers.IO) {
+        val id = entryUri.removePrefix("spotify:album:").trim()
+        if (id.isBlank() || id == entryUri) return@withContext emptyList()
+        val root = authorizedGet("https://api.spotify.com/v1/albums/$id") ?: return@withContext emptyList()
+        val albumName = root["name"]?.jsonPrimitive?.content.orEmpty()
+        val cover = root["images"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("url")?.jsonPrimitive?.content.orEmpty()
+        val items = root["tracks"]?.jsonObject?.get("items")?.jsonArray ?: return@withContext emptyList()
+        items.mapNotNull { el -> mapTrack(el.jsonObject, albumName, cover) }
+    }
+
+    suspend fun fetchFollowedArtists(): List<LibraryEntry> = withContext(Dispatchers.IO) {
+        val root = authorizedGet("https://api.spotify.com/v1/me/following?type=artist&limit=50")
+            ?: return@withContext emptyList()
+        val items = root["artists"]?.jsonObject?.get("items")?.jsonArray ?: return@withContext emptyList()
+        items.mapNotNull { el ->
+            val o = el.jsonObject
+            val id = o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val name = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val cover = o["images"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("url")?.jsonPrimitive?.content.orEmpty()
+            LibraryEntry(
+                uri = "spotify:artist:$id",
+                name = name,
+                subtitle = "Artist",
+                kind = EntryKind.ARTIST,
+                coverUri = cover,
+                isMine = true,
+                owner = name
+            )
+        }
+    }
+
+    suspend fun fetchArtistTopTracks(entryUri: String): List<Track> = withContext(Dispatchers.IO) {
+        val id = entryUri.removePrefix("spotify:artist:").trim()
+        if (id.isBlank() || id == entryUri) return@withContext emptyList()
+        val root = authorizedGet("https://api.spotify.com/v1/artists/$id/top-tracks?market=EG")
+            ?: return@withContext emptyList()
+        val items = root["tracks"]?.jsonArray ?: return@withContext emptyList()
+        items.mapNotNull { el -> mapTrack(el.jsonObject) }
+    }
+
     suspend fun fetchLikedTracks(): List<Track> = withContext(Dispatchers.IO) {
         val root = authorizedGet("https://api.spotify.com/v1/me/tracks?limit=50")
             ?: return@withContext emptyList()
@@ -402,7 +473,7 @@ class SpotifyAuthManager(private val context: Context) {
         items.mapNotNull { el -> mapTrack(el.jsonObject) }
     }
 
-    private fun mapTrack(o: JsonObject?): Track? {
+    private fun mapTrack(o: JsonObject?, albumName: String = "", albumCover: String = ""): Track? {
         if (o == null) return null
         val id = o["id"]?.jsonPrimitive?.content ?: return null
         val title = o["name"]?.jsonPrimitive?.content ?: return null
@@ -410,9 +481,9 @@ class SpotifyAuthManager(private val context: Context) {
             ?.joinToString(", ") { it.jsonObject["name"]?.jsonPrimitive?.content.orEmpty() }
             .orEmpty()
         val albumObj = o["album"]?.jsonObject
-        val album = albumObj?.get("name")?.jsonPrimitive?.content.orEmpty()
+        val album = albumObj?.get("name")?.jsonPrimitive?.content.orEmpty().ifBlank { albumName }
         val cover = albumObj?.get("images")?.jsonArray?.firstOrNull()?.jsonObject
-            ?.get("url")?.jsonPrimitive?.content.orEmpty()
+            ?.get("url")?.jsonPrimitive?.content.orEmpty().ifBlank { albumCover }
         val duration = o["duration_ms"]?.jsonPrimitive?.longOrNull ?: 0L
         return Track(
             id = "sp_$id",

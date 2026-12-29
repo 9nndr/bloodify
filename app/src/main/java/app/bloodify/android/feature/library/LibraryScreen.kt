@@ -73,6 +73,7 @@ fun LibraryScreen(
     val canRedo by controller.canRedo.collectAsState()
     val spotifyLoading by controller.spotifyLibraryLoading.collectAsState()
     val importStatus by controller.importStatus.collectAsState()
+    val spotifyError by controller.spotifyLibraryError.collectAsState()
     val context = LocalContext.current
 
     var activeFilter by remember { mutableStateOf("All") }
@@ -169,6 +170,25 @@ fun LibraryScreen(
             }
             IconButton(onClick = { newName = ""; showCreatePlaylist = true }) {
                 Icon(Icons.Rounded.Add, "New playlist", tint = BloodifyTokens.CrimsonSoft)
+            }
+        }
+
+        if (spotifyError.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = BloodifyTokens.Gutter, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = spotifyError,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BloodifyTokens.Warning,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.TextButton(onClick = { controller.refreshSpotifyLibrary() }) {
+                    Text("إعادة المحاولة", color = BloodifyTokens.CrimsonSoft)
+                }
             }
         }
 

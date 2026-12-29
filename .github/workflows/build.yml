@@ -75,17 +75,17 @@ jobs:
           set -e
           mkdir -p dist
           APK=$(ls app/build/outputs/apk/release/*.apk | grep -v unsigned | head -1)
-          cp "$APK" dist/Bloodify-1.1.1.apk
+          cp "$APK" dist/Bloodify-1.1.2.apk
           ls -l dist
-          echo "size=$(stat -c%s dist/Bloodify-1.1.1.apk)" >> "$GITHUB_OUTPUT"
-          echo "md5=$(md5sum dist/Bloodify-1.1.1.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s dist/Bloodify-1.1.2.apk)" >> "$GITHUB_OUTPUT"
+          echo "md5=$(md5sum dist/Bloodify-1.1.2.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Bloodify-APK
-          path: dist/Bloodify-1.1.1.apk
+          path: dist/Bloodify-1.1.2.apk
           if-no-files-found: error
 
       - name: Publish GitHub release
@@ -94,10 +94,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          NOTES="Bloodify 1.1.1 (versionCode 12)
+          NOTES="Bloodify 1.1.2 (versionCode 13)
 
           Signed release build.
           APK size: ${{ steps.apk.outputs.size }} bytes
           MD5: ${{ steps.apk.outputs.md5 }}"
-          gh release create v1.1.1 dist/Bloodify-1.1.1.apk --title "Bloodify 1.1.1" --notes "$NOTES" \
-            || gh release upload v1.1.1 dist/Bloodify-1.1.1.apk --clobber
+          gh release create v1.1.2 dist/Bloodify-1.1.2.apk --title "Bloodify 1.1.2" --notes "$NOTES" \
+            || gh release upload v1.1.2 dist/Bloodify-1.1.2.apk --clobber

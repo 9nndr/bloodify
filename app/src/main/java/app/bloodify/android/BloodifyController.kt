@@ -186,12 +186,17 @@ class BloodifyController(
 
     /** Pulls a Spotify playlist's real tracks the first time it is opened (or after a failure). */
     private suspend fun loadEntryTracksIfNeeded(uri: String) {
-        if (!uri.startsWith("spotify:playlist:")) return
+        if (!uri.startsWith("spotify:")) return
         val entry = snapshot.value.entries.firstOrNull { it.uri == uri } ?: return
         if (entry.rows.isNotEmpty()) return
         _entryLoadingUri.value = uri
         _entryError.value = ""
-        val tracks = spotify.fetchPlaylistTracks(uri)
+        val tracks = when {
+            uri.startsWith("spotify:playlist:") -> spotify.fetchPlaylistTracks(uri)
+            uri.startsWith("spotify:album:") -> spotify.fetchAlbumTracks(uri)
+            uri.startsWith("spotify:artist:") -> spotify.fetchArtistTopTracks(uri)
+            else -> emptyList()
+        }
         if (tracks.isEmpty()) {
             _entryError.value = spotify.lastError.value.ifBlank {
                 "Spotify مرجّعش أغاني للقائمة دي — يمكن تكون فاضية أو الحساب مش مسموح له."
@@ -345,16 +350,31 @@ class BloodifyController(
             _spotifyLibraryError.value = ""
             _spotifyErrorDetail.value = ""
             val playlists = spotify.fetchUserPlaylists()
-            if (playlists.isEmpty()) {
+            val playlistsError = spotify.lastError.value
+            val albums = spotify.fetchSavedAlbums()
+            val albumsError = spotify.lastError.value
+            val artists = spotify.fetchFollowedArtists()
+            val artistsError = spotify.lastError.value
+
+            if (playlists.isEmpty() && albums.isEmpty() && artists.isEmpty()) {
                 _spotifyLibraryLoading.value = false
-                _spotifyLibraryError.value = spotify.lastError.value.ifBlank {
-                    "مش لاقي قوائم تشغيل في حساب Spotify ده."
-                }
+                _spotifyLibraryError.value = playlistsError.ifBlank {
+                    albumsError.ifBlank { artistsError }
+                }.ifBlank { "مش لاقي حاجة في حساب Spotify ده." }
                 _spotifyErrorDetail.value = spotify.lastErrorDetail.value
                 return@launch
             }
-            store.replaceWithSpotifyLibrary(playlists)
+            store.replaceWithSpotifyLibrary(playlists + albums + artists)
             _spotifyLibraryLoading.value = false
+            val missing = buildList {
+                if (playlistsError.isNotBlank()) add("القوائم")
+                if (albumsError.isNotBlank()) add("الألبومات")
+                if (artistsError.isNotBlank()) add("الفنانين")
+            }
+            _spotifyLibraryError.value = if (missing.isEmpty()) "" else
+                "مقدرتش أجيب ${missing.joinToString(" و ")} من Spotify. " +
+                    playlistsError.ifBlank { albumsError.ifBlank { artistsError } }
+
             val liked = spotify.fetchLikedTracks()
             if (liked.isNotEmpty()) store.setEntryRows(LIKED_URI, liked)
             // Prefetch the first playlists' tracks so opening them is instant and their covers fill in.
@@ -404,7 +424,7 @@ class BloodifyController(
     fun playEntry(entry: LibraryEntry, startTrackId: String? = null, shuffle: Boolean = false) {
         val ids = entry.rows.map { it.trackId }.filter { snapshot.value.tracks.containsKey(it) }
         if (ids.isEmpty()) {
-            if (entry.uri.startsWith("spotify:playlist:")) {
+            if (entry.uri.startsWith("spotify:")) {
                 showToast("القائمة بتتحمّل، استنى لحظة.")
                 scope.launch { loadEntryTracksIfNeeded(entry.uri) }
             } else {
