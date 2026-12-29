@@ -249,13 +249,23 @@ class BloodifyController(
     fun promptAddToPlaylist(track: Track?) { _addToPlaylistTrack.value = track }
 
     fun clearToast() { _toastMessage.value = null }
-    private fun showToast(msg: String) { _toastMessage.value = msg }
+    private var lastToastMessage = ""
+    private var lastToastAt = 0L
+
+    /** One short line, and never the same line twice in a row within 20 seconds. */
+    private fun showToast(msg: String) {
+        val now = System.currentTimeMillis()
+        if (msg == lastToastMessage && now - lastToastAt < 20_000L) return
+        lastToastMessage = msg
+        lastToastAt = now
+        _toastMessage.value = msg
+    }
 
     fun playEntry(entry: LibraryEntry, startTrackId: String? = null, shuffle: Boolean = false) {
         val ids = entry.rows.map { it.trackId }.filter { snapshot.value.tracks.containsKey(it) }
         if (ids.isEmpty()) {
             if (entry.uri.startsWith("spotify:playlist:")) {
-                showToast("لسه بجيب أغاني القائمة من Spotify — افتح القائمة الأول.")
+                showToast("القائمة بتتحمّل، استنى لحظة.")
                 scope.launch { loadEntryTracksIfNeeded(entry.uri) }
             } else {
                 showToast("This list has no songs yet.")
@@ -306,7 +316,7 @@ class BloodifyController(
             return
         }
         if (!track.uri.startsWith("spotify:track:")) {
-            showToast("الأغنية دي مفيش ليها ملف صوت في التطبيق.")
+            showToast("مفيش صوت للأغنية دي في التطبيق.")
             return
         }
 
@@ -325,7 +335,7 @@ class BloodifyController(
             _resolvingTrackId.value = ""
             if (resolved == null) {
                 _unresolvableTrackIds.value = _unresolvableTrackIds.value + track.id
-                showToast("مش لاقي نسخة صوت للأغنية دي — جرّب أغنية تانية.")
+                showToast("مش لاقي نسخة صوت للأغنية دي.")
                 return@launch
             }
             _unresolvableTrackIds.value = _unresolvableTrackIds.value - track.id
@@ -625,7 +635,7 @@ class BloodifyController(
             val ok = spotify.handleRedirect(uri)
             if (ok) {
                 refreshSpotifyLibrary()
-                showToast("Spotify connected")
+                showToast("تم تسجيل الدخول في Spotify.")
             } else if (spotify.lastError.value.isNotBlank()) {
                 _spotifyLibraryError.value = spotify.lastError.value
             }
