@@ -128,8 +128,7 @@ fun SearchScreen(
                 bottom = bottomPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
-        )
-        } {
+        ) {
             if (query.isBlank() && matchingTracks.isEmpty() && remoteResults.isEmpty()) {
                 item {
                     Text(
@@ -222,6 +221,7 @@ fun SearchScreen(
                     }
                 }
             }
+        }
         }
     }
 }

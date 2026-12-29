@@ -115,8 +115,7 @@ fun HomeScreen(
                 bottom = bottomPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(22.dp)
-        )
-        } {
+        ) {
             // Editorial top header
             item {
                 Row(
@@ -377,6 +376,7 @@ fun HomeScreen(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -63,6 +63,9 @@ fun SettingsScreen(
     val scanning by controller.isScanningLocal.collectAsState()
 
     var clientIdInput by remember(storedClientId) { mutableStateOf(storedClientId) }
+    val importStatus by controller.importStatus.collectAsState()
+    var importLink by remember { mutableStateOf("") }
+    var importText by remember { mutableStateOf("") }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -75,6 +78,20 @@ fun SettingsScreen(
                 )
             }
             controller.addLocalFolderAndScan(uri.toString())
+        }
+    }
+
+    val playlistFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: ""
+                controller.importPlaylistFromText(text, name)
+            }.onFailure {
+                controller.importPlaylistFromText("", "")
+            }
         }
     }
 
@@ -174,6 +191,52 @@ fun SettingsScreen(
                                 OutlinedButton(onClick = { controller.signOutSpotify() }) {
                                     Text("Sign out", color = BloodifyTokens.InkPrimary)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Import a playlist without the Spotify library scope
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("استيراد قائمة", style = MaterialTheme.typography.titleMedium, color = BloodifyTokens.InkPrimary)
+                        Text(
+                            "الصق لينك قائمة عامة من Spotify، أو الصق الأغاني نفسها: كل سطر «الفنان - اسم الأغنية»، أو ملف CSV من Exportify.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BloodifyTokens.InkSecondary
+                        )
+                        OutlinedTextField(
+                            value = importLink,
+                            onValueChange = { importLink = it },
+                            label = { Text("لينك القائمة") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = importText,
+                            onValueChange = { importText = it },
+                            label = { Text("أو الصق الأغاني هنا") },
+                            minLines = 3,
+                            maxLines = 8,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (importStatus.isNotBlank()) {
+                            Text(importStatus, style = MaterialTheme.typography.labelSmall, color = BloodifyTokens.Warning)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { controller.importPlaylist(importLink, importText) },
+                                colors = ButtonDefaults.buttonColors(containerColor = BloodifyTokens.Crimson)
+                            ) {
+                                Text("استورد")
+                            }
+                            OutlinedButton(onClick = { playlistFilePicker.launch(arrayOf("*/*")) }) {
+                                Text("اختار ملف CSV أو نص", color = BloodifyTokens.InkPrimary)
                             }
                         }
                     }

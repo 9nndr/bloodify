@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
@@ -36,6 +37,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bloodify.android.BloodifyController
@@ -68,6 +72,8 @@ fun LibraryScreen(
     val canUndo by controller.canUndo.collectAsState()
     val canRedo by controller.canRedo.collectAsState()
     val spotifyLoading by controller.spotifyLibraryLoading.collectAsState()
+    val importStatus by controller.importStatus.collectAsState()
+    val context = LocalContext.current
 
     var activeFilter by remember { mutableStateOf("All") }
     var sortMode by remember { mutableStateOf(LibrarySort.RECENTS) }
@@ -76,6 +82,18 @@ fun LibraryScreen(
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var showCreateFolder by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
+
+    val playlistFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: ""
+                controller.importPlaylistFromText(text, name)
+            }
+        }
+    }
 
     val filters = listOf("All", "Playlists", "Folders", "Albums", "Artists", "Podcasts")
 
@@ -146,9 +164,21 @@ fun LibraryScreen(
             IconButton(onClick = { newName = ""; showCreateFolder = true }) {
                 Icon(Icons.Rounded.CreateNewFolder, "New folder", tint = BloodifyTokens.InkPrimary)
             }
+            IconButton(onClick = { playlistFilePicker.launch(arrayOf("*/*")) }) {
+                Icon(Icons.Rounded.FileDownload, "استيراد قائمة", tint = BloodifyTokens.CrimsonSoft)
+            }
             IconButton(onClick = { newName = ""; showCreatePlaylist = true }) {
                 Icon(Icons.Rounded.Add, "New playlist", tint = BloodifyTokens.CrimsonSoft)
             }
+        }
+
+        if (importStatus.isNotBlank()) {
+            Text(
+                text = importStatus,
+                style = MaterialTheme.typography.labelSmall,
+                color = BloodifyTokens.Warning,
+                modifier = Modifier.padding(horizontal = BloodifyTokens.Gutter, vertical = 4.dp)
+            )
         }
 
         // Filter pills
@@ -210,8 +240,7 @@ fun LibraryScreen(
                 bottom = bottomPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
-        )
-        } {
+        ) {
             if (visibleEntries.isEmpty()) {
                 item {
                     Text(
@@ -312,6 +341,7 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
         }
     }
 

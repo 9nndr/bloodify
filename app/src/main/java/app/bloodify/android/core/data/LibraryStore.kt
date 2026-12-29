@@ -198,6 +198,22 @@ class LibraryStore(private val context: Context) {
         persist()
     }
 
+    /** Adds a playlist the user imported from a link or a pasted list, with its tracks as rows. */
+    suspend fun addImportedPlaylist(entry: LibraryEntry, tracks: List<Track>) {
+        val current = _snapshot.value
+        val trackMap = current.tracks.toMutableMap()
+        tracks.forEach { trackMap[it.id] = it }
+        val now = System.currentTimeMillis()
+        val rows = tracks.mapIndexed { index, track ->
+            PlaylistRow(mark = "imp_${track.id}_$index", trackId = track.id, addedMs = now - index)
+        }
+        _snapshot.value = current.copy(
+            tracks = trackMap,
+            entries = current.entries + entry.copy(rows = rows)
+        )
+        persist()
+    }
+
     /** Stores a playlist's real tracks and links them as its rows. */
     suspend fun setEntryRows(entryUri: String, tracks: List<Track>) {
         val current = _snapshot.value

@@ -72,6 +72,9 @@ class BloodifyController(
     private val _spotifyErrorDetail = MutableStateFlow("")
     val spotifyErrorDetail: StateFlow<String> = _spotifyErrorDetail.asStateFlow()
 
+    private val _importStatus = MutableStateFlow("")
+    val importStatus: StateFlow<String> = _importStatus.asStateFlow()
+
     private val _entryLoadingUri = MutableStateFlow("")
     val entryLoadingUri: StateFlow<String> = _entryLoadingUri.asStateFlow()
 
@@ -202,6 +205,80 @@ class BloodifyController(
         scope.launch { loadEntryTracksIfNeeded(uri) }
     }
 
+    /**
+     * Builds a playlist from a pasted list (or a public playlist link when the Web API allows it).
+     * Nothing here needs the Spotify library scope, which is what his account cannot read.
+     */
+    fun importPlaylistFromText(text: String, sourceName: String) {
+        if (text.isBlank()) {
+            _importStatus.value = "الملف فاضي أو مش نص."
+            return
+        }
+        importPlaylist("", text, sourceName)
+    }
+
+    fun importPlaylist(link: String, text: String, sourceName: String = "") {
+        scope.launch {
+            _importStatus.value = "بيتم الاستيراد…"
+            var tracks: List<Track> = emptyList()
+            var origin = ""
+
+            if (text.isNotBlank()) {
+                val parsed = PlaylistImporter.parse(text)
+                tracks = parsed.tracks
+                if (tracks.isEmpty()) {
+                    _importStatus.value = "مفيش سطور مفهومة. اكتب كل أغنية في سطر: الفنان - اسم الأغنية."
+                    return@launch
+                }
+            } else {
+                val playlistId = spotifyPlaylistId(link)
+                if (playlistId == null) {
+                    _importStatus.value = "ده مش لينك قائمة Spotify. الصق الأغاني نفسها بدل اللينك."
+                    return@launch
+                }
+                tracks = spotify.fetchPlaylistTracks("spotify:playlist:$playlistId")
+                origin = "من لينك Spotify"
+                if (tracks.isEmpty()) {
+                    _importStatus.value = spotify.lastError.value.ifBlank {
+                        "مش قادر أجيب القائمة من اللينك. الصق الأغاني نفسها بدل اللينك."
+                    }
+                    return@launch
+                }
+            }
+
+            val entry = LibraryEntry(
+                uri = "bloodify:import:${System.currentTimeMillis()}",
+                name = "قائمة مستوردة",
+                subtitle = "${tracks.size} أغنية" + if (origin.isNotBlank()) " • $origin" else "",
+                kind = EntryKind.PLAYLIST,
+                isMine = true,
+                addedMs = System.currentTimeMillis()
+            )
+            store.addImportedPlaylist(entry, tracks)
+            val total = tracks.size
+            _importStatus.value = "تم استيراد $total أغنية — بيتأكد منهم دلوقتي…"
+            var matched = 0
+            val checked = tracks.take(40)
+            checked.forEach { track ->
+                if (resolver.preflight(track)) matched++
+                delay(250)
+            }
+            val missing = checked.size - matched
+            _importStatus.value = if (missing == 0)
+                "تم استيراد $total أغنية، وكلهم اتعرّف عليهم."
+            else
+                "تم استيراد $total أغنية — $matched اتعرّف عليهم، و$missing لسه محتاجين تأكيد وقت التشغيل."
+            showToast("تم استيراد $total أغنية.")
+        }
+    }
+
+    private fun spotifyPlaylistId(link: String): String? {
+        val trimmed = link.trim()
+        if (trimmed.isBlank()) return null
+        Regex("playlist[/:]([A-Za-z0-9]+)").find(trimmed)?.let { return it.groupValues[1] }
+        return null
+    }
+
     /** Signing out clears the last failure so it cannot look stuck on the next sign-in. */
     fun signOutSpotify() {
         spotify.signOut()
@@ -328,7 +405,7 @@ class BloodifyController(
             scope.launch { _lyrics.value = lyricsRepo.loadFor(track) }
             return
         }
-        if (!track.uri.startsWith("spotify:track:")) {
+        if (track.uri.startsWith("bloodify:")) {
             showToast("مفيش صوت للأغنية دي في التطبيق.")
             return
         }
@@ -600,6 +677,13 @@ class BloodifyController(
     }
 
     fun importCustomVisual(name: String, wgslContent: String) {
+        val trimmed = wgslContent.trimStart()
+        val looksLikeShader = wgslContent.contains("@fragment") || wgslContent.contains("@compute") ||
+            wgslContent.contains("fn ") || (trimmed.startsWith("{") && wgslContent.contains("wgsl"))
+        if (!looksLikeShader || wgslContent.length < 20) {
+            showToast("الملف ده مش shader. لو عايز تستورد قائمة أغاني استخدم «استيراد قائمة».")
+            return
+        }
         val custom = CustomVisual(
             id = "custom_${System.currentTimeMillis()}",
             name = name.ifBlank { "Custom Visual" },

@@ -44,6 +44,7 @@ class AudioSourceResolver {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val cache = ConcurrentHashMap<String, Cached>()
+    private val videoCache = ConcurrentHashMap<String, String>()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -79,14 +80,32 @@ class AudioSourceResolver {
     suspend fun resolve(track: Track): ResolvedAudio? = withContext(Dispatchers.IO) {
         cachedFor(track)?.let { return@withContext ResolvedAudio(it, cache[track.id]?.audio?.videoId.orEmpty()) }
 
-        val candidates = search("${track.title} ${track.artist}".trim())
-        if (candidates.isEmpty()) return@withContext null
-
-        val best = pickBest(track, candidates) ?: return@withContext null
-        val audio = playerAudioUrl(best.videoId) ?: return@withContext null
+        val knownVideoId = videoCache[track.id]
+        val videoId = if (knownVideoId != null) {
+            knownVideoId
+        } else {
+            val candidates = search("${track.title} ${track.artist}".trim())
+            if (candidates.isEmpty()) return@withContext null
+            pickBest(track, candidates)?.videoId ?: return@withContext null
+        }
+        val audio = playerAudioUrl(videoId) ?: return@withContext null
+        val best = VideoCandidate(videoId, "", "", 0L)
         val ttl = expiryFromUrl(audio) - System.currentTimeMillis() - 60_000L
         cache[track.id] = Cached(ResolvedAudio(audio, best.videoId), System.currentTimeMillis() + ttl.coerceIn(60_000L, 6 * 60 * 60 * 1000L))
         ResolvedAudio(audio, best.videoId)
+    }
+
+    /**
+     * Checks whether a match exists without fetching the audio, and remembers the chosen video
+     * so the first play skips the search. Used to report, right after an import, how many of the
+     * pasted songs were recognised.
+     */
+    suspend fun preflight(track: Track): Boolean = withContext(Dispatchers.IO) {
+        if (videoCache.containsKey(track.id) || cachedFor(track) != null) return@withContext true
+        val candidates = search("${track.title} ${track.artist}".trim())
+        val best = pickBest(track, candidates) ?: return@withContext false
+        videoCache[track.id] = best.videoId
+        true
     }
 
     // ------------------------------------------------------------------ search

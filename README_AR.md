@@ -1,6 +1,6 @@
 # Bloodify for Android
 
-**التحميل:** [Bloodify-1.0.9.apk](https://github.com/9nndr/bloodify/releases/download/v1.0.9/Bloodify-1.0.9.apk) — نسخة release موقّعة، تُثبَّت فوق نفسها في التحديثات القادمة.
+**التحميل:** [Bloodify-1.1.1.apk](https://github.com/9nndr/bloodify/releases/download/v1.1.1/Bloodify-1.1.1.apk) — نسخة release موقّعة، تُثبَّت فوق نفسها في التحديثات القادمة.
 
 - البناء والتوقيع يتمّان على GitHub Actions عبر `.github/workflows/build.yml`، ومفتاح التوقيع محفوظ في أسرار المستودع (Secrets) وليس في الملفات.
 - كل دفعة إلى `main` تبني نسخة جديدة وتنشرها في Releases.
