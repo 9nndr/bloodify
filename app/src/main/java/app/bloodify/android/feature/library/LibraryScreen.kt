@@ -88,9 +88,9 @@ fun LibraryScreen(
     ) { uri ->
         if (uri != null) {
             runCatching {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: ""
-                controller.importPlaylistFromText(text, name)
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: ""
+                controller.importFile(bytes, fileName)
             }
         }
     }

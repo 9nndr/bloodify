@@ -86,9 +86,9 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             runCatching {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: ""
-                controller.importPlaylistFromText(text, name)
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: ""
+                controller.importFile(bytes, fileName)
             }.onFailure {
                 controller.importPlaylistFromText("", "")
             }
@@ -206,7 +206,7 @@ fun SettingsScreen(
                     ) {
                         Text("استيراد قائمة", style = MaterialTheme.typography.titleMedium, color = BloodifyTokens.InkPrimary)
                         Text(
-                            "الصق لينك قائمة عامة من Spotify، أو الصق الأغاني نفسها: كل سطر «الفنان - اسم الأغنية»، أو ملف CSV من Exportify.",
+                            "الصق لينك قائمة عامة من Spotify، أو الصق الأغاني نفسها: كل سطر «الفنان - اسم الأغنية». وتقدر تختار ملف CSV من Exportify، أو zip فيه كل القوائم مرة واحدة.",
                             style = MaterialTheme.typography.bodySmall,
                             color = BloodifyTokens.InkSecondary
                         )
@@ -236,7 +236,7 @@ fun SettingsScreen(
                                 Text("استورد")
                             }
                             OutlinedButton(onClick = { playlistFilePicker.launch(arrayOf("*/*")) }) {
-                                Text("اختار ملف CSV أو نص", color = BloodifyTokens.InkPrimary)
+                                Text("اختار ملف: CSV أو نص أو zip فيه قوائم", color = BloodifyTokens.InkPrimary)
                             }
                         }
                     }

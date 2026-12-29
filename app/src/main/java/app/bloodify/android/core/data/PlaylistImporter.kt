@@ -1,7 +1,10 @@
 package app.bloodify.android.core.data
 
 import app.bloodify.android.core.model.Track
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 /**
  * Builds a playlist from text the user pastes, without any Spotify API call.
@@ -13,6 +16,10 @@ import java.security.MessageDigest
 object PlaylistImporter {
 
     data class Parsed(val tracks: List<Track>, val skipped: Int)
+
+    data class ArchivePlaylist(val name: String, val tracks: List<Track>, val skipped: Int)
+
+    data class ArchiveResult(val playlists: List<ArchivePlaylist>, val failed: List<String>)
 
     fun parse(raw: String): Parsed {
         val lines = raw.split('\n')
@@ -46,6 +53,52 @@ object PlaylistImporter {
         }
         return Parsed(tracks.values.toList(), skipped)
     }
+
+    /**
+     * Reads a zip and imports every CSV or text list inside it, each as its own playlist named
+     * after the file. One odd file does not fail the import; it is reported instead.
+     */
+    fun parseArchive(bytes: ByteArray): ArchiveResult {
+        val playlists = ArrayList<ArchivePlaylist>()
+        val failed = ArrayList<String>()
+        var processed = 0
+        var uncompressed = 0L
+
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null && processed < MAX_FILES) {
+                val name = entry.name
+                val lower = name.lowercase()
+                if (!entry.isDirectory && (lower.endsWith(".csv") || lower.endsWith(".txt"))) {
+                    processed++
+                    val buffer = ByteArrayOutputStream()
+                    val chunk = ByteArray(8 * 1024)
+                    var read = zip.read(chunk)
+                    while (read > 0 && buffer.size() < MAX_FILE_BYTES) {
+                        buffer.write(chunk, 0, read)
+                        uncompressed += read
+                        if (uncompressed > MAX_TOTAL_BYTES) break
+                        read = zip.read(chunk)
+                    }
+                    val label = name.substringAfterLast('/').substringBeforeLast('.').ifBlank { "قائمة" }
+                    val parsed = runCatching { parse(buffer.toString("UTF-8")) }.getOrNull()
+                    if (parsed == null || parsed.tracks.isEmpty()) {
+                        failed.add(label)
+                    } else {
+                        playlists.add(ArchivePlaylist(label, parsed.tracks.take(MAX_TRACKS_PER_FILE), parsed.skipped))
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        return ArchiveResult(playlists, failed)
+    }
+
+    private const val MAX_FILES = 40
+    private const val MAX_FILE_BYTES = 4 * 1024 * 1024
+    private const val MAX_TOTAL_BYTES = 16L * 1024 * 1024
+    private const val MAX_TRACKS_PER_FILE = 500
 
     /** "artist - title", tolerating the usual dash variants and a tab from a spreadsheet paste. */
     private fun splitArtistTitle(line: String): Pair<String, String> {

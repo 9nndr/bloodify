@@ -7,6 +7,7 @@ import app.bloodify.android.core.data.CacheManager
 import app.bloodify.android.core.data.LibraryStore
 import app.bloodify.android.core.data.LocalMediaScanner
 import app.bloodify.android.core.data.LyricsRepository
+import app.bloodify.android.core.data.PlaylistImporter
 import app.bloodify.android.core.data.SpotifyAuthManager
 import app.bloodify.android.core.model.CommandHit
 import app.bloodify.android.core.model.CustomVisual
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppRoute { HOME, SEARCH, LIBRARY, SETTINGS, PLAYLIST }
 
@@ -209,6 +211,54 @@ class BloodifyController(
      * Builds a playlist from a pasted list (or a public playlist link when the Web API allows it).
      * Nothing here needs the Spotify library scope, which is what his account cannot read.
      */
+    /** One entry point for a picked file: a zip of lists, or a single CSV/text list. */
+    fun importFile(bytes: ByteArray, fileName: String) {
+        if (bytes.size > 25 * 1024 * 1024) {
+            _importStatus.value = "الملف كبير أوي."
+            return
+        }
+        if (fileName.lowercase().endsWith(".zip")) {
+            importArchive(bytes, fileName)
+        } else {
+            importPlaylistFromText(bytes.toString(Charsets.UTF_8), fileName)
+        }
+    }
+
+    fun importArchive(bytes: ByteArray, fileName: String) {
+        scope.launch {
+            _importStatus.value = "بيتم فتح الملف…"
+            val result = runCatching { withContext(Dispatchers.IO) { PlaylistImporter.parseArchive(bytes) } }.getOrNull()
+            if (result == null) {
+                _importStatus.value = "الملف ده مش zip صالح."
+                return@launch
+            }
+            if (result.playlists.isEmpty()) {
+                _importStatus.value = if (result.failed.isEmpty())
+                    "مفيش ملفات CSV أو نص جوّه الملف."
+                else
+                    "ملفات مش مقروءة: ${result.failed.joinToString(", ")}"
+                return@launch
+            }
+            var totalTracks = 0
+            result.playlists.forEachIndexed { index, playlist ->
+                val entry = LibraryEntry(
+                    uri = "bloodify:import:${System.currentTimeMillis()}_$index",
+                    name = playlist.name,
+                    subtitle = "${playlist.tracks.size} أغنية",
+                    kind = EntryKind.PLAYLIST,
+                    isMine = true,
+                    addedMs = System.currentTimeMillis()
+                )
+                store.addImportedPlaylist(entry, playlist.tracks)
+                totalTracks += playlist.tracks.size
+            }
+            val failedNote = if (result.failed.isEmpty()) ""
+                else " — ملفات مش مقروءة: ${result.failed.joinToString(", ")}"
+            _importStatus.value = "تم استيراد ${result.playlists.size} قائمة، $totalTracks أغنية.$failedNote"
+            showToast("تم استيراد ${result.playlists.size} قائمة.")
+        }
+    }
+
     fun importPlaylistFromText(text: String, sourceName: String) {
         if (text.isBlank()) {
             _importStatus.value = "الملف فاضي أو مش نص."
