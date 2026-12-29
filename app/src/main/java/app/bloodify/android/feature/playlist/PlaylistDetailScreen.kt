@@ -79,6 +79,8 @@ fun PlaylistDetailScreen(
     val entryLoadingUri by controller.entryLoadingUri.collectAsState()
     val entryError by controller.entryError.collectAsState()
     val entryLoading = entryLoadingUri == selectedUri
+    val resolvingTrackId by controller.resolvingTrackId.collectAsState()
+    val unresolvableTrackIds by controller.unresolvableTrackIds.collectAsState()
 
     val entry = snapshot.entries.firstOrNull { it.uri == selectedUri } ?: run {
         Column(
@@ -347,9 +349,16 @@ fun PlaylistDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (track.uri.startsWith("spotify:track:") && track.streamUrl.isBlank()) {
+                        if (track.id == resolvingTrackId) {
                             Text(
-                                text = "بدون صوت — محتاج مصدر تشغيل",
+                                text = "بيتم جلب الصوت…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BloodifyTokens.InkSecondary,
+                                maxLines = 1
+                            )
+                        } else if (track.id in unresolvableTrackIds) {
+                            Text(
+                                text = "مش لاقي نسخة صوت للأغنية دي",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = BloodifyTokens.Warning,
                                 maxLines = 1,

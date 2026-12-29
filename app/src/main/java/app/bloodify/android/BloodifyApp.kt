@@ -2,6 +2,7 @@ package app.bloodify.android
 
 import android.app.Application
 import app.bloodify.android.core.audio.AudioEngine
+import app.bloodify.android.core.data.AudioSourceResolver
 import app.bloodify.android.core.data.CacheManager
 import app.bloodify.android.core.data.LibraryStore
 import app.bloodify.android.core.data.LocalMediaScanner
@@ -19,6 +20,7 @@ class BloodifyApp : Application() {
             store = LibraryStore(this),
             scanner = LocalMediaScanner(this),
             spotify = SpotifyAuthManager(this),
+            resolver = AudioSourceResolver(),
             lyricsRepo = LyricsRepository(),
             cacheManager = CacheManager(this)
         )

@@ -2,6 +2,7 @@ package app.bloodify.android
 
 import android.net.Uri
 import app.bloodify.android.core.audio.AudioEngine
+import app.bloodify.android.core.data.AudioSourceResolver
 import app.bloodify.android.core.data.CacheManager
 import app.bloodify.android.core.data.LibraryStore
 import app.bloodify.android.core.data.LocalMediaScanner
@@ -41,6 +42,7 @@ class BloodifyController(
     val store: LibraryStore,
     val scanner: LocalMediaScanner,
     val spotify: SpotifyAuthManager,
+    val resolver: AudioSourceResolver,
     private val lyricsRepo: LyricsRepository,
     val cacheManager: CacheManager
 ) {
@@ -72,6 +74,16 @@ class BloodifyController(
 
     private val _entryError = MutableStateFlow("")
     val entryError: StateFlow<String> = _entryError.asStateFlow()
+
+    /** Track id whose audio is being resolved right now (empty when nothing is in flight). */
+    private val _resolvingTrackId = MutableStateFlow("")
+    val resolvingTrackId: StateFlow<String> = _resolvingTrackId.asStateFlow()
+
+    /** Tracks this session could not find a playable audio source for. */
+    private val _unresolvableTrackIds = MutableStateFlow<Set<String>>(emptySet())
+    val unresolvableTrackIds: StateFlow<Set<String>> = _unresolvableTrackIds.asStateFlow()
+
+    private var playRequestToken = 0
 
     private val _queue = MutableStateFlow(QueueState())
     val queue: StateFlow<QueueState> = _queue.asStateFlow()
@@ -283,13 +295,41 @@ class BloodifyController(
     }
 
     private fun startTrack(track: Track) {
-        if (track.uri.startsWith("spotify:track:") && track.streamUrl.isBlank()) {
-            showToast("الأغنية دي من كتالوج Spotify — التطبيق بيجيب بياناتها وصورتها بس، ومفيش مصدر صوت ليها لسه.")
+        playRequestToken++
+        val token = playRequestToken
+
+        // Local files and anything that already carries a stream play straight away.
+        if (track.isLocal || track.streamUrl.isNotBlank()) {
+            _currentTrack.value = track
+            audio.playTrack(track)
+            scope.launch { _lyrics.value = lyricsRepo.loadFor(track) }
             return
         }
+        if (!track.uri.startsWith("spotify:track:")) {
+            showToast("الأغنية دي مفيش ليها ملف صوت في التطبيق.")
+            return
+        }
+
+        // Catalogue track: resolve the audio once, then play. A cached URL plays instantly.
         _currentTrack.value = track
-        audio.playTrack(track)
+        val cached = resolver.cachedFor(track)
+        if (cached != null) {
+            audio.playTrack(track.copy(streamUrl = cached))
+            scope.launch { _lyrics.value = lyricsRepo.loadFor(track) }
+            return
+        }
+        _resolvingTrackId.value = track.id
         scope.launch {
+            val resolved = resolver.resolve(track)
+            if (token != playRequestToken) return@launch
+            _resolvingTrackId.value = ""
+            if (resolved == null) {
+                _unresolvableTrackIds.value = _unresolvableTrackIds.value + track.id
+                showToast("مش لاقي نسخة صوت للأغنية دي — جرّب أغنية تانية.")
+                return@launch
+            }
+            _unresolvableTrackIds.value = _unresolvableTrackIds.value - track.id
+            audio.playTrack(track.copy(streamUrl = resolved.streamUrl))
             _lyrics.value = lyricsRepo.loadFor(track)
         }
     }
