@@ -347,6 +347,15 @@ fun PlaylistDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (track.uri.startsWith("spotify:track:") && track.streamUrl.isBlank()) {
+                            Text(
+                                text = "بدون صوت — محتاج مصدر تشغيل",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BloodifyTokens.Warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     IconButton(onClick = { controller.toggleLike(track.id) }) {
                         Icon(

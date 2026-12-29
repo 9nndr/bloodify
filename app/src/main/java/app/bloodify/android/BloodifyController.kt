@@ -202,9 +202,18 @@ class BloodifyController(
                 return@launch
             }
             store.replaceWithSpotifyLibrary(playlists)
+            _spotifyLibraryLoading.value = false
             val liked = spotify.fetchLikedTracks()
             if (liked.isNotEmpty()) store.setEntryRows(LIKED_URI, liked)
-            _spotifyLibraryLoading.value = false
+            // Prefetch the first playlists' tracks so opening them is instant and their covers fill in.
+            playlists.take(6).forEach { entry ->
+                val alreadyLoaded = snapshot.value.entries
+                    .firstOrNull { it.uri == entry.uri }?.rows?.isNotEmpty() == true
+                if (alreadyLoaded) return@forEach
+                val tracks = spotify.fetchPlaylistTracks(entry.uri)
+                if (tracks.isNotEmpty()) store.setEntryRows(entry.uri, tracks)
+                delay(250)
+            }
         }
     }
 
