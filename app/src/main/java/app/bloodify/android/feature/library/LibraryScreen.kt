@@ -30,7 +30,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +58,7 @@ import app.bloodify.android.core.model.LOCAL_URI
 import app.bloodify.android.core.model.LibraryEntry
 import app.bloodify.android.core.model.LibrarySort
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     controller: BloodifyController,
@@ -64,6 +67,7 @@ fun LibraryScreen(
     val snapshot by controller.snapshot.collectAsState()
     val canUndo by controller.canUndo.collectAsState()
     val canRedo by controller.canRedo.collectAsState()
+    val spotifyLoading by controller.spotifyLibraryLoading.collectAsState()
 
     var activeFilter by remember { mutableStateOf("All") }
     var sortMode by remember { mutableStateOf(LibrarySort.RECENTS) }
@@ -193,7 +197,12 @@ fun LibraryScreen(
             }
         }
 
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = spotifyLoading,
+            onRefresh = { controller.refreshSpotifyLibrary() },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = BloodifyTokens.Gutter,
@@ -201,7 +210,8 @@ fun LibraryScreen(
                 bottom = bottomPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        )
+        } {
             if (visibleEntries.isEmpty()) {
                 item {
                     Text(

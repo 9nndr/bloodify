@@ -26,7 +26,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,6 +54,7 @@ import app.bloodify.android.core.model.EntryKind
 import app.bloodify.android.core.model.LibraryEntry
 import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     controller: BloodifyController,
@@ -63,6 +67,7 @@ fun HomeScreen(
     val spotifyError by controller.spotifyLibraryError.collectAsState()
     val spotifyConnected by controller.spotifyConnected.collectAsState()
     val spotifyErrorDetail by controller.spotifyErrorDetail.collectAsState()
+    val appContext = LocalContext.current
 
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -98,14 +103,20 @@ fun HomeScreen(
                 )
             )
     ) {
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = spotifyLoading,
+            onRefresh = { controller.refreshSpotifyLibrary() },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = 18.dp,
                 bottom = bottomPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
+        )
+        } {
             // Editorial top header
             item {
                 Row(
@@ -169,7 +180,7 @@ fun HomeScreen(
                                 }
                                 if (spotifyErrorDetail.isNotBlank()) {
                                     androidx.compose.material3.TextButton(onClick = {
-                                        val clipboard = androidx.compose.ui.platform.LocalContext.current
+                                        val clipboard = appContext
                                             .getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                             as? android.content.ClipboardManager
                                         clipboard?.setPrimaryClip(

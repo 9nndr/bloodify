@@ -21,7 +21,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +41,7 @@ import app.bloodify.android.core.designsystem.GlassCard
 import app.bloodify.android.core.designsystem.formatDuration
 import app.bloodify.android.core.designsystem.springClickable
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     controller: BloodifyController,
@@ -48,6 +51,7 @@ fun SearchScreen(
     val query by controller.searchQuery.collectAsState()
     val remoteResults by controller.remoteSearchResults.collectAsState()
     val spotifyConnected by controller.spotifyConnected.collectAsState()
+    val spotifyLoading by controller.spotifyLibraryLoading.collectAsState()
 
     val matchingTracks = remember(snapshot.tracks, query) {
         if (query.isBlank()) snapshot.tracks.values.take(6)
@@ -111,7 +115,12 @@ fun SearchScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = spotifyLoading,
+            onRefresh = { controller.refreshSpotifyLibrary() },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = BloodifyTokens.Gutter,
@@ -119,7 +128,8 @@ fun SearchScreen(
                 bottom = bottomPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        )
+        } {
             if (query.isBlank() && matchingTracks.isEmpty() && remoteResults.isEmpty()) {
                 item {
                     Text(
