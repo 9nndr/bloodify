@@ -69,6 +69,9 @@ class BloodifyController(
     private val _spotifyLibraryError = MutableStateFlow("")
     val spotifyLibraryError: StateFlow<String> = _spotifyLibraryError.asStateFlow()
 
+    private val _spotifyErrorDetail = MutableStateFlow("")
+    val spotifyErrorDetail: StateFlow<String> = _spotifyErrorDetail.asStateFlow()
+
     private val _entryLoadingUri = MutableStateFlow("")
     val entryLoadingUri: StateFlow<String> = _entryLoadingUri.asStateFlow()
 
@@ -199,18 +202,28 @@ class BloodifyController(
         scope.launch { loadEntryTracksIfNeeded(uri) }
     }
 
+    /** Signing out clears the last failure so it cannot look stuck on the next sign-in. */
+    fun signOutSpotify() {
+        spotify.signOut()
+        _spotifyLibraryError.value = ""
+        _spotifyErrorDetail.value = ""
+        _spotifyLibraryLoading.value = false
+    }
+
     /** Reloads the connected account's playlists, liked songs and their real tracks. */
     fun refreshSpotifyLibrary() {
         if (!spotify.isConnected.value) return
         scope.launch {
             _spotifyLibraryLoading.value = true
             _spotifyLibraryError.value = ""
+            _spotifyErrorDetail.value = ""
             val playlists = spotify.fetchUserPlaylists()
             if (playlists.isEmpty()) {
                 _spotifyLibraryLoading.value = false
                 _spotifyLibraryError.value = spotify.lastError.value.ifBlank {
                     "مش لاقي قوائم تشغيل في حساب Spotify ده."
                 }
+                _spotifyErrorDetail.value = spotify.lastErrorDetail.value
                 return@launch
             }
             store.replaceWithSpotifyLibrary(playlists)

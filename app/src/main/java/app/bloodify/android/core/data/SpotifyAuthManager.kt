@@ -65,6 +65,10 @@ class SpotifyAuthManager(private val context: Context) {
     private val _lastError = MutableStateFlow("")
     val lastError: StateFlow<String> = _lastError.asStateFlow()
 
+    /** The technical text Spotify returned for the last failure, for copying into a report. */
+    private val _lastErrorDetail = MutableStateFlow("")
+    val lastErrorDetail: StateFlow<String> = _lastErrorDetail.asStateFlow()
+
     fun setClientId(id: String) {
         val clean = id.trim()
         prefs.edit().putString("client_id", clean).apply()
@@ -196,6 +200,7 @@ class SpotifyAuthManager(private val context: Context) {
         _displayName.value = ""
         _statusMessage.value = "Signed out."
         _lastError.value = ""
+        _lastErrorDetail.value = ""
     }
 
     private fun fetchProfile(token: String) {
@@ -271,7 +276,7 @@ class SpotifyAuthManager(private val context: Context) {
             val req = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
             val result = runCatching {
                 http.newCall(req).execute().use { resp ->
-                    val body = if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+                    val body = resp.body?.string().orEmpty()
                     Triple(resp.isSuccessful, body, resp.code)
                 }
             }.getOrNull()
@@ -282,6 +287,7 @@ class SpotifyAuthManager(private val context: Context) {
             val (ok, body, code) = result
             if (ok) {
                 _lastError.value = ""
+                _lastErrorDetail.value = ""
                 return runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             }
             if (code == 401 && attempt == 0) {
@@ -294,14 +300,48 @@ class SpotifyAuthManager(private val context: Context) {
                 attempt++
                 continue
             }
+            _lastErrorDetail.value = describeFailure(code, body)
             _lastError.value = when (code) {
-                401, 403 -> "حسابك في Spotify مش مسموح له يقرأ مكتبتك. افتح لوحة Spotify للمطوّرين، اختار تطبيقك، وبعدين User Management وضيف حسابك، وبعدها جرّب تاني."
+                401 -> "جلسة Spotify انتهت. سجّل الدخول تاني من الإعدادات."
+                403 -> classifyForbidden(body)
                 429 -> "Spotify مستني شوية قبل ما يسمح بطلبات جديدة. استنى دقيقة وجرّب تاني."
                 else -> "Spotify مش راضي يرجّع البيانات دلوقتي. جرّب تاني بعد شوية."
             }
             return null
         }
         return null
+    }
+
+    /**
+     * A 403 from the Web API has two very different causes for a development-mode app:
+     * the account is not on the app's allowlist, or Spotify's rule that the app owner's
+     * account needs Premium. The response message says which one, so read it instead of
+     * showing one catch-all line.
+     */
+    private fun classifyForbidden(body: String): String {
+        val message = errorMessageOf(body).lowercase()
+        return when {
+            message.contains("premium") ->
+                "حسابك محتاج Premium. Spotify بيطلب كده للتطبيقات اللي لسه تحت التطوير."
+            message.contains("not authorized") || message.contains("not allowed") ||
+                message.contains("allowlist") || message.contains("whitelist") ||
+                message.contains("user not") ->
+                "حسابك مش مضاف في المسموح لهم في صفحة التطبيق في لوحة Spotify."
+            else -> "Spotify رافض يقرأ مكتبتك بحسابك ده. جرّب تاني، ولو كرر نفسه سجّل الخروج والدخول."
+        }
+    }
+
+    private fun errorMessageOf(body: String): String {
+        val parsed = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+        val fromJson = parsed?.get("error")?.let { err ->
+            runCatching { err.jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+        }
+        return fromJson ?: body
+    }
+
+    private fun describeFailure(code: Int, body: String): String {
+        val message = errorMessageOf(body).trim()
+        return if (message.isBlank()) "HTTP $code" else "HTTP $code — $message".take(400)
     }
 
     // ---------------------------------------------------------------- library

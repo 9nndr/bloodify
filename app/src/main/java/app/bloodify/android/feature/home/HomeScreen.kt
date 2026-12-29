@@ -62,6 +62,7 @@ fun HomeScreen(
     val spotifyLoading by controller.spotifyLibraryLoading.collectAsState()
     val spotifyError by controller.spotifyLibraryError.collectAsState()
     val spotifyConnected by controller.spotifyConnected.collectAsState()
+    val spotifyErrorDetail by controller.spotifyErrorDetail.collectAsState()
 
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -152,12 +153,44 @@ fun HomeScreen(
 
             if (spotifyLoading || spotifyError.isNotBlank()) {
                 item {
-                    Text(
-                        text = if (spotifyError.isNotBlank()) spotifyError else "بيتم تحميل مكتبة Spotify…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (spotifyError.isNotBlank()) BloodifyTokens.Warning else BloodifyTokens.InkSecondary,
-                        modifier = Modifier.padding(horizontal = BloodifyTokens.Gutter)
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = BloodifyTokens.Gutter),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (spotifyError.isNotBlank()) spotifyError else "بيتم تحميل مكتبة Spotify…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (spotifyError.isNotBlank()) BloodifyTokens.Warning else BloodifyTokens.InkSecondary
+                        )
+                        if (spotifyError.isNotBlank()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                androidx.compose.material3.TextButton(onClick = { controller.refreshSpotifyLibrary() }) {
+                                    Text("إعادة المحاولة", color = BloodifyTokens.CrimsonSoft)
+                                }
+                                if (spotifyErrorDetail.isNotBlank()) {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        val clipboard = androidx.compose.ui.platform.LocalContext.current
+                                            .getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                            as? android.content.ClipboardManager
+                                        clipboard?.setPrimaryClip(
+                                            android.content.ClipData.newPlainText("Spotify", spotifyErrorDetail)
+                                        )
+                                    }) {
+                                        Text("نسخ التفاصيل", color = BloodifyTokens.InkSecondary)
+                                    }
+                                }
+                            }
+                            if (spotifyErrorDetail.isNotBlank()) {
+                                Text(
+                                    text = spotifyErrorDetail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BloodifyTokens.InkMuted,
+                                    maxLines = 3,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

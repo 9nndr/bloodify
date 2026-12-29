@@ -171,7 +171,7 @@ fun SettingsScreen(
                                     Text("Sign in with Spotify")
                                 }
                             } else {
-                                OutlinedButton(onClick = { controller.spotify.signOut() }) {
+                                OutlinedButton(onClick = { controller.signOutSpotify() }) {
                                     Text("Sign out", color = BloodifyTokens.InkPrimary)
                                 }
                             }
