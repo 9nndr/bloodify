@@ -167,8 +167,12 @@ class LibraryStore(private val context: Context) {
      */
     suspend fun replaceWithSpotifyLibrary(entries: List<LibraryEntry>) {
         val current = _snapshot.value
+        val seedUris = DemoSeedLibrary.seedEntryUris()
+        // Keep what the user made (and the on-device lists); drop the demo entries and any
+        // Spotify playlists that are about to be replaced with fresh ones.
         val keptEntries = current.entries.filter {
-            it.kind == EntryKind.LIKED || it.kind == EntryKind.LOCAL || it.isLocalEntry()
+            it.kind == EntryKind.LIKED || it.kind == EntryKind.LOCAL || it.isLocalEntry() ||
+                (it.uri !in seedUris && !it.uri.startsWith("spotify:playlist:"))
         }
         val keptTracks = current.tracks.filterValues { it.isLocal }
         val mergedEntries = keptEntries.map { entry ->

@@ -14,6 +14,9 @@ import app.bloodify.android.core.model.Track
  * immediately alive, playable, and explorable before connecting a Spotify account.
  */
 object DemoSeedLibrary {
+    /** URIs of the built-in demo entries, so they can be told apart from anything the user creates. */
+    fun seedEntryUris(): Set<String> = buildSnapshot().entries.map { it.uri }.toSet()
+
     fun buildSnapshot(): LibrarySnapshot {
         val now = System.currentTimeMillis()
         val tracks = listOf(
